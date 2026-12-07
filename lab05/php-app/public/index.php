@@ -50,7 +50,7 @@ function e(string $value): string
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>PHP App – Calculator (lab05)</title>
+    <title>PHP App – Calculator (lab05 Marcu Loredana) </title>
     <style>
         body { font-family: system-ui, sans-serif; background: #f4f6f8; color: #1f2933; margin: 0; padding: 32px 16px; }
         main { max-width: 640px; margin: 0 auto; }
