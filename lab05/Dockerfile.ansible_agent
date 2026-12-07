@@ -1,0 +1,34 @@
+FROM ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+# Ansible + server SSH (pentru conectarea Jenkins) + Java (pentru agentul Jenkins)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ansible openssh-server openssh-client openjdk-21-jre-headless \
+        python3 git curl ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /run/sshd
+
+# Utilizatorul jenkins: cu el se conectează Jenkins Controller prin SSH.
+# usermod -p '*' = fără parolă, dar contul nu este blocat (SSH îl acceptă cu cheie).
+RUN useradd -m -s /bin/bash jenkins \
+    && usermod -p '*' jenkins \
+    && mkdir -p /home/jenkins/.ssh /home/jenkins/agent
+
+# Cheia publică Jenkins -> ansible-agent (lacătul pe ușa agentului)
+COPY secrets/jenkins_ansible_agent_key.pub /home/jenkins/.ssh/authorized_keys
+# Cheia privată ansible-agent -> test-server (cheia cu care Ansible intră pe server)
+COPY secrets/ansible_test_server_key /home/jenkins/.ssh/ansible_test_server_key
+
+# sed elimină eventualele terminații de linie Windows (CRLF) din chei
+RUN sed -i 's/\r$//' /home/jenkins/.ssh/authorized_keys /home/jenkins/.ssh/ansible_test_server_key \
+    && chown -R jenkins:jenkins /home/jenkins \
+    && chmod 700 /home/jenkins/.ssh \
+    && chmod 600 /home/jenkins/.ssh/authorized_keys /home/jenkins/.ssh/ansible_test_server_key
+
+# Doar autentificare cu cheie
+RUN sed -i 's/^#\?PasswordAuthentication.*/PasswordAuthentication no/' /etc/ssh/sshd_config \
+    && sed -i 's/^#\?PubkeyAuthentication.*/PubkeyAuthentication yes/' /etc/ssh/sshd_config
+
+EXPOSE 22
+CMD ["/usr/sbin/sshd", "-D", "-e"]

@@ -1,0 +1,8 @@
+# Cheile private ale lui Jenkins nu au ce căuta în imagini.
+# (cheia ansible_test_server_key și fișierele .pub SUNT necesare la build)
+secrets/jenkins_agent_ssh_key
+secrets/jenkins_ansible_agent_key
+.env
+php-app/vendor/
+php-app/build/
+images/

@@ -1,0 +1,4 @@
+# Fișierele text se păstrează cu terminații de linie Linux (LF),
+# altfel scripturile și configurațiile pot da erori în containere.
+* text=auto eol=lf
+*.png binary

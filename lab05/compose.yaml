@@ -1,0 +1,65 @@
+services:
+  # 1. Jenkins Controller ("șeful") – interfața web pe http://localhost:8080
+  jenkins-controller:
+    image: jenkins/jenkins:lts
+    container_name: jenkins-controller
+    ports:
+      - "8080:8080"
+      - "50000:50000"
+    volumes:
+      - jenkins_home:/var/jenkins_home
+    networks:
+      - jenkins-network
+
+  # 2. SSH Agent – construiește proiectul PHP și rulează testele (PHPUnit)
+  ssh-agent:
+    build:
+      context: .
+      dockerfile: Dockerfile.ssh_agent
+    container_name: ssh-agent
+    environment:
+      - JENKINS_AGENT_SSH_PUBKEY=${JENKINS_AGENT_SSH_PUBKEY}
+    volumes:
+      - ssh_agent_volume:/home/jenkins/agent
+    depends_on:
+      - jenkins-controller
+    networks:
+      - jenkins-network
+
+  # 3. Ansible Agent – rulează playbook-urile Ansible spre serverul de test
+  ansible-agent:
+    build:
+      context: .
+      dockerfile: Dockerfile.ansible_agent
+    container_name: ansible-agent
+    volumes:
+      - ansible_agent_volume:/home/jenkins/agent
+    depends_on:
+      - jenkins-controller
+      - test-server
+    networks:
+      - jenkins-network
+
+  # 4. Test Server – Ubuntu cu SSH; Ansible instalează pe el Apache + PHP
+  #    Site-ul se deschide pe http://localhost:8081
+  test-server:
+    build:
+      context: .
+      dockerfile: Dockerfile.test_server
+    container_name: test-server
+    ports:
+      - "8081:80"
+    networks:
+      - jenkins-network
+
+volumes:
+  # Folosim același volum Jenkins ca la lab04: contul admin, plugin-urile,
+  # credențialul și nodul ssh-agent1 rămân configurate.
+  jenkins_home:
+    name: lab04_jenkins_home
+  ssh_agent_volume:
+  ansible_agent_volume:
+
+networks:
+  jenkins-network:
+    driver: bridge

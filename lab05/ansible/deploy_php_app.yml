@@ -1,0 +1,51 @@
+---
+# Copiază proiectul PHP pe serverul de test și verifică dacă pagina răspunde
+- name: Deploy proiect PHP pe serverul de test
+  hosts: test_servers
+  become: true
+
+  vars:
+    app_root: /var/www/php-app
+    source_dir: "{{ playbook_dir }}/../php-app"
+
+  tasks:
+    - name: Copiază codul aplicației (src)
+      ansible.builtin.copy:
+        src: "{{ source_dir }}/src/"
+        dest: "{{ app_root }}/src/"
+        owner: www-data
+        group: www-data
+        mode: "0644"
+        directory_mode: "0755"
+
+    - name: Copiază fișierele publice (public)
+      ansible.builtin.copy:
+        src: "{{ source_dir }}/public/"
+        dest: "{{ app_root }}/public/"
+        owner: www-data
+        group: www-data
+        mode: "0644"
+        directory_mode: "0755"
+
+    - name: Scrie informații despre versiunea instalată
+      ansible.builtin.copy:
+        dest: "{{ app_root }}/public/version.txt"
+        content: "Build: {{ lookup('env', 'BUILD_NUMBER') | default('manual', true) }}\nDeploy: {{ ansible_date_time.iso8601 }}\n"
+        owner: www-data
+        group: www-data
+        mode: "0644"
+
+    - name: Pornește Apache (dacă nu rulează)
+      ansible.builtin.command: service apache2 start
+      changed_when: false
+
+    - name: Verifică dacă aplicația răspunde
+      ansible.builtin.uri:
+        url: http://localhost/
+        return_content: true
+      register: page
+      failed_when: "page.status != 200 or 'Calculator' not in page.content"
+
+    - name: Rezultat
+      ansible.builtin.debug:
+        msg: "Aplicația funcționează: HTTP {{ page.status }}"

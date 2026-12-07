@@ -1,0 +1,9 @@
+# cheile SSH și variabilele de mediu nu se publică
+secrets/
+.env
+
+# dependențele și rezultatele Composer/PHPUnit
+php-app/vendor/
+php-app/build/
+php-app/composer.lock
+php-app/.phpunit.cache/

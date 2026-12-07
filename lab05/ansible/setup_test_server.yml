@@ -1,0 +1,119 @@
+---
+# Configurează serverul de test: Apache2 + PHP + virtual host pentru proiect
+- name: Configurarea serverului de test
+  hosts: test_servers
+  become: true
+
+  vars:
+    app_name: php-app
+    app_root: /var/www/php-app
+    php_packages:
+      - php
+      - libapache2-mod-php
+      - php-cli
+      - php-mbstring
+      - php-xml
+      - php-curl
+
+  tasks:
+    # ---------- 1. Apache2 ----------
+    - name: Actualizează lista de pachete
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Instalează Apache2
+      ansible.builtin.apt:
+        name: apache2
+        state: present
+
+    - name: Setează ServerName (elimină avertismentul Apache)
+      ansible.builtin.copy:
+        dest: /etc/apache2/conf-available/servername.conf
+        content: "ServerName localhost\n"
+        mode: "0644"
+      notify: Reload Apache
+
+    - name: Activează configurația servername
+      ansible.builtin.command: a2enconf servername
+      args:
+        creates: /etc/apache2/conf-enabled/servername.conf
+      notify: Reload Apache
+
+    - name: Activează modulul rewrite
+      ansible.builtin.command: a2enmod rewrite
+      args:
+        creates: /etc/apache2/mods-enabled/rewrite.load
+      notify: Reload Apache
+
+    # ---------- 2. PHP și extensii ----------
+    - name: Instalează PHP și extensiile necesare
+      ansible.builtin.apt:
+        name: "{{ php_packages }}"
+        state: present
+      notify: Reload Apache
+
+    - name: Află versiunea PHP instalată
+      ansible.builtin.command: php -r 'echo PHP_MAJOR_VERSION . "." . PHP_MINOR_VERSION;'
+      register: php_version
+      changed_when: false
+
+    - name: Configurează php.ini pentru mediul de test
+      ansible.builtin.lineinfile:
+        path: "/etc/php/{{ php_version.stdout }}/apache2/php.ini"
+        regexp: "^;?{{ item.key }}\\s*="
+        line: "{{ item.key }} = {{ item.value }}"
+      loop:
+        - { key: display_errors, value: "On" }
+        - { key: date.timezone, value: "Europe/Chisinau" }
+        - { key: memory_limit, value: "256M" }
+      notify: Reload Apache
+
+    # ---------- 3. Virtual host pentru proiect ----------
+    - name: Creează folderul proiectului
+      ansible.builtin.file:
+        path: "{{ app_root }}/public"
+        state: directory
+        owner: www-data
+        group: www-data
+        mode: "0755"
+
+    - name: Pagină temporară (până la primul deploy)
+      ansible.builtin.copy:
+        dest: "{{ app_root }}/public/index.php"
+        content: "<?php echo '<h1>Serverul de test este configurat</h1><p>PHP ' . PHP_VERSION . '</p>';\n"
+        owner: www-data
+        group: www-data
+        mode: "0644"
+        force: false   # nu suprascrie aplicația dacă a fost deja instalată
+
+    - name: Creează virtual host-ul Apache din șablon
+      ansible.builtin.template:
+        src: templates/php-app.conf.j2
+        dest: /etc/apache2/sites-available/php-app.conf
+        mode: "0644"
+      notify: Reload Apache
+
+    - name: Activează site-ul php-app
+      ansible.builtin.command: a2ensite php-app
+      args:
+        creates: /etc/apache2/sites-enabled/php-app.conf
+      notify: Reload Apache
+
+    - name: Dezactivează site-ul implicit Apache
+      ansible.builtin.command: a2dissite 000-default
+      args:
+        removes: /etc/apache2/sites-enabled/000-default.conf
+      notify: Reload Apache
+
+    - name: Verifică sintaxa configurației Apache
+      ansible.builtin.command: apache2ctl configtest
+      changed_when: false
+
+    - name: Pornește Apache (dacă nu rulează)
+      ansible.builtin.command: service apache2 start
+      changed_when: false
+
+  handlers:
+    - name: Reload Apache
+      ansible.builtin.command: apache2ctl graceful
